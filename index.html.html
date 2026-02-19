@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vortex v15: Physics Sandbox</title>
+    <style>
+        :root {
+            --bg-color: #050505;
+            --ui-bg: #0f0f12;
+            --accent: #00f7ff;
+            --accent-2: #ff0055;
+            --text: #e0e0e0;
+            --control-bg: #101015;
+        }
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background-color: var(--bg-color);
+            overflow: hidden;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            color: var(--text);
+            user-select: none;
+        }
+        #game-container {
+            position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; 
+        }
+        #main-area {
+            flex-grow: 1; display: flex; position: relative; height: 0; 
+        }
+
+        /* SIDEBAR */
+        #sidebar {
+            width: 220px; background: var(--ui-bg); padding: 15px; border-right: 1px solid #333; z-index: 10; display: flex; flex-direction: column; gap: 10px;
+        }
+        h1 { margin: 0; font-size: 1rem; letter-spacing: 2px; color: #fff; text-align: center; margin-bottom: 10px; }
+        .sound-selector { display: flex; flex-direction: column; gap: 5px; overflow-y: auto; height: 100%; }
+        .sound-btn {
+            padding: 8px 10px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.05); color: #aaa; cursor: pointer; font-size: 12px; display: flex; justify-content: space-between; align-items: center; border-radius: 3px;
+        }
+        .sound-btn:hover { background: rgba(255,255,255,0.1); }
+        .sound-btn.active { background: rgba(255, 255, 255, 0.15); color: #fff; border-color: #fff; font-weight: bold; }
+        .sound-dot { width: 6px; height: 6px; border-radius: 50%; }
+        
+        #mode-switch {
+            margin-top: 10px; padding: 10px; background: #222; border: 1px solid #444; color: #fff; text-align: center; cursor: pointer; font-size: 12px; text-transform: uppercase;
+        }
+        #mode-switch.active { background: var(--accent); color: #000; font-weight: bold; }
+
+        /* CANVAS */
+        #canvas-wrapper { flex-grow: 1; position: relative; cursor: crosshair; background: #000; }
+        canvas { display: block; width: 100%; height: 100%; }
+        
+        /* CONTROL DECK */
+        #control-deck {
+            height: 160px; background: var(--control-bg); border-top: 1px solid #333; display: flex; z-index: 20; 
+        }
+
+        .deck-panel {
+            flex: 1; padding: 15px; display: flex; flex-direction: column; gap: 8px;
+            border-right: 1px solid #333;
+        }
+        .deck-panel:last-child { border-right: none; }
+
+        .panel-header {
+            font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #666; margin-bottom: 5px; font-weight: bold;
+        }
+        
+        .p-nebula .panel-header { color: var(--accent-2); }
+        .p-vortex .panel-header { color: var(--accent); }
+
+        .slider-row { display: flex; justify-content: space-between; font-size: 11px; color: #aaa; margin-bottom: 2px; }
+        .val { color: #fff; }
+
+        input[type=range] { -webkit-appearance: none; width: 100%; background: transparent; margin-bottom: 8px;}
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 4px; background: #222; border-radius: 2px; }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; height: 14px; width: 14px; border-radius: 50%; margin-top: -5px; cursor: pointer; background: #888; box-shadow: 0 0 5px #000;
+        }
+        
+        .p-nebula input[type=range]::-webkit-slider-thumb { background: var(--accent-2); box-shadow: 0 0 8px var(--accent-2); }
+        .p-vortex input[type=range]::-webkit-slider-thumb { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+
+        select { background: #222; color: #fff; border: 1px solid #444; padding: 6px; width: 100%; font-size: 11px; outline: none; }
+
+        .toggle-btn {
+            padding: 8px; background: #222; border: 1px solid #444; color: #666; font-size: 10px; text-transform: uppercase; cursor: pointer; text-align: center; margin-top: auto;
+        }
+        .toggle-btn.active { color: #000; font-weight: bold; }
+        .toggle-btn.active-neb { background: var(--accent-2); }
+        .toggle-btn.active-vor { background: var(--accent); }
+
+        #overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.92); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 100; transition: opacity 0.6s; cursor: pointer;
+        }
+        #overlay.hidden { opacity: 0; pointer-events: none; }
+        #overlay h1 { font-size: 3rem; color: #fff; letter-spacing: 5px; margin-bottom: 20px; }
+        #overlay p { font-size: 1rem; color: #888; animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { opacity: 0.5; } 50% { opacity: 1; } 100% { opacity: 0.5; } }
+        
+        #instructions {
+            position: absolute; top: 10px; right: 10px; text-align: right; color: #666; font-size: 12px; pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+<div id="overlay">
+    <h1>VORTEX v15</h1>
+    <p>► INITIALIZE SYSTEM</p>
+</div>
+
+<div id="game-container">
+    <div id="main-area">
+        <div id="sidebar">
+            <h1>PALETTE</h1>
+            <div class="sound-selector" id="soundSelectionContainer"></div>
+            <div id="mode-switch">Mode: Spawn Particle</div>
+        </div>
+        <div id="canvas-wrapper">
+            <canvas id="gameCanvas"></canvas>
+            <div id="instructions">
+                Left Click: Action (Spawn/Place Nebula)<br>
+                Right Drag: Draw Bouncy Wall<br>
+                Right Click Object: Delete<br>
+            </div>
+        </div>
+    </div>
+
+    <div id="control-deck">
+        <div class="deck-panel p-nebula">
+            <div class="panel-header">Nebula System</div>
+            <div class="slider-row"><span>Gravity (Speed)</span><span id="val-grav" class="val">1.0x</span></div>
+            <input type="range" id="slider-grav" min="0.1" max="2.0" step="0.1" value="0.5">
+            <div id="btn-loop-neb" class="toggle-btn">Loop Falling: OFF</div>
+        </div>
+
+        <div class="deck-panel p-vortex">
+            <div class="panel-header">Vortex System</div>
+            <div class="slider-row"><span>Orbit Speed</span><span id="val-speed" class="val">1.0x</span></div>
+            <input type="range" id="slider-speed" min="0.1" max="2.5" step="0.1" value="1.0">
+            <div id="btn-loop-vor" class="toggle-btn">Loop Orbit: OFF</div>
+        </div>
+
+        <div class="deck-panel">
+            <div class="panel-header">Creative FX</div>
+            
+            <div class="slider-row"><span>Distortion</span><span id="val-dist" class="val">0%</span></div>
+            <input type="range" id="slider-dist" min="0" max="100" value="0">
+            
+            <div class="slider-row"><span>Echo (Delay)</span><span id="val-echo" class="val">0%</span></div>
+            <input type="range" id="slider-echo" min="0" max="0.8" step="0.05" value="0">
+        </div>
+
+        <div class="deck-panel">
+            <div class="panel-header">Atmosphere</div>
+            
+            <div class="slider-row"><span>Reverb</span><span id="val-verb" class="val">30%</span></div>
+            <input type="range" id="slider-verb" min="0" max="1" step="0.05" value="0.3">
+
+            <div class="slider-row"><span>Filter (Tone)</span><span id="val-filt" class="val">100%</span></div>
+            <input type="range" id="slider-filt" min="100" max="10000" step="100" value="10000">
+        </div>
+
+        <div class="deck-panel" style="flex:0.8">
+            <div class="panel-header">Global</div>
+            <select id="select-scale">
+                <option value="minorPentatonic">Minor Pentatonic</option>
+                <option value="majorPentatonic">Major Pentatonic</option>
+                <option value="chromatic">Chromatic</option>
+                <option value="hirajoshi">Hirajoshi</option>
+                <option value="arabic">Hijaz Kar</option>
+            </select>
+            <div class="toggle-btn" style="border-color: #522; color:#f55; margin-top:10px;" id="btn-clear">Clear Particles</div>
+            <div class="toggle-btn" style="border-color: #644; color:#f88; margin-top:5px;" id="btn-clear-walls">Clear Walls</div>
+        </div>
+    </div>
+</div>
+
+<script>
+/* -------------------------------------------------------
+   AUDIO ENGINE (Updated v15 - Distinct & Expanded)
+   -------------------------------------------------------
+*/
+class AudioChannel {
+    constructor(ctx, destination, panVal) {
+        this.ctx = ctx;
+        this.input = ctx.createGain();
+        this.distNode = ctx.createWaveShaper();
+        this.distNode.curve = this.makeCurve(0);
+        this.distNode.oversample = '4x';
+        this.filterNode = ctx.createBiquadFilter();
+        this.filterNode.type = 'lowpass';
+        this.filterNode.frequency.value = 20000;
+        this.delayOutput = ctx.createGain();
+        this.delayOutput.gain.value = 0; 
+        this.delayNode = ctx.createDelay();
+        this.delayNode.delayTime.value = 0.35; 
+        this.delayFeedback = ctx.createGain();
+        this.delayFeedback.gain.value = 0;
+        const delayFilter = ctx.createBiquadFilter();
+        delayFilter.type = 'lowpass'; delayFilter.frequency.value = 2000; 
+        this.delayNode.connect(this.delayFeedback);
+        this.delayFeedback.connect(delayFilter);
+        delayFilter.connect(this.delayNode);
+        this.delayNode.connect(this.delayOutput);
+        this.reverbSend = ctx.createGain();
+        this.reverbSend.gain.value = 0.3;
+        this.panner = ctx.createStereoPanner();
+        this.panner.pan.value = panVal;
+        this.input.connect(this.distNode);
+        this.distNode.connect(this.filterNode);
+        this.filterNode.connect(this.panner);
+        this.filterNode.connect(this.reverbSend);
+        this.filterNode.connect(this.delayNode);
+        this.delayOutput.connect(this.panner);
+        this.panner.connect(destination);
+    }
+    makeCurve(amount) {
+        const k = amount; const n = 44100;
+        const curve = new Float32Array(n);
+        const deg = Math.PI / 180;
+        for (let i = 0; i < n; ++i) {
+            const x = i * 2 / n - 1;
+            curve[i] = (3 + k) * x * 20 * deg / (Math.PI + k * Math.abs(x));
+        }
+        return curve;
+    }
+    setDistortion(val) { this.distNode.curve = this.makeCurve(val*3); }
+    setReverb(val) { this.reverbSend.gain.setTargetAtTime(val, this.ctx.currentTime, 0.1); }
+    setEcho(val) { 
+        this.delayOutput.gain.setTargetAtTime(val, this.ctx.currentTime, 0.1); 
+        this.delayFeedback.gain.value = val > 0 ? 0.6 : 0;
+    }
+    setFilter(val) { this.filterNode.frequency.setTargetAtTime(val, this.ctx.currentTime, 0.1); }
+}
+
+class AudioEngine {
+    constructor() {
+        this.ctx = null; this.master = null; this.reverbNode = null;
+        this.mainChannel = null; this.initialized = false; this.scale = 'minorPentatonic';
+        this.scales = {
+            'minorPentatonic': [0, 3, 5, 7, 10], 'majorPentatonic': [0, 2, 4, 7, 9],
+            'chromatic': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 'hirajoshi': [0, 2, 3, 7, 8], 'arabic': [0, 1, 4, 5, 7, 8, 11]
+        };
+        // Expanded Palette
+        this.sounds = {
+            'kick': { label: 'Kick', color: '#FF3333' }, 
+            'snare': { label: 'Snare', color: '#FFFF33' },
+            'clap': { label: 'Clap', color: '#FF9900' }, 
+            'tom': { label: 'Tom', color: '#AA5500' },
+            'hihat': { label: 'HiHat', color: '#AAAAAA' }, 
+            'bass': { label: 'Bass', color: '#3333FF' },
+            'sub': { label: 'Sub Drop', color: '#111199' }, // NEW
+            'pluck': { label: 'Pluck', color: '#00F7FF' }, 
+            'chime': { label: 'Chime', color: '#E0FFFF' },
+            'pad': { label: 'Pad', color: '#B026FF' }, 
+            'glitch': { label: 'Glitch', color: '#00FF00' },
+            'zap': { label: 'Zap', color: '#DDFF00' }, // NEW
+            'wood': { label: 'Wood', color: '#885522' }, // NEW
+            'rev': { label: 'Reverse', color: '#FFFFFF' } // NEW
+        };
+    }
+    async init() {
+        if(this.initialized) return;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AC();
+        this.master = this.ctx.createGain(); this.master.gain.value = 0.8;
+        const comp = this.ctx.createDynamicsCompressor();
+        this.master.connect(comp); comp.connect(this.ctx.destination);
+        this.reverbNode = this.ctx.createConvolver();
+        this.reverbNode.buffer = await this.makeImpulse();
+        this.reverbNode.connect(this.master);
+        this.mainChannel = new AudioChannel(this.ctx, this.master, 0);
+        this.mainChannel.reverbSend.connect(this.reverbNode);
+        await this.ctx.resume(); this.initialized = true;
+    }
+    async makeImpulse() {
+        const rate = this.ctx.sampleRate; const len = rate * 2.5;
+        const buf = this.ctx.createBuffer(2, len, rate);
+        for(let i=0; i<len; i++) {
+            const d = Math.pow(1 - i/len, 2.5);
+            buf.getChannelData(0)[i] = (Math.random()*2-1)*d;
+            buf.getChannelData(1)[i] = (Math.random()*2-1)*d;
+        }
+        return buf;
+    }
+    getFreq(intensity) {
+        const s = this.scales[this.scale];
+        const oct = Math.floor(intensity * 3);
+        const idx = Math.floor(intensity * s.length) % s.length;
+        return 130.81 * Math.pow(2, (s[idx] + (oct * 12))/12);
+    }
+    
+    trigger(key, intensity) {
+        if(!this.initialized) return;
+        const t = this.ctx.currentTime;
+        const freq = this.getFreq(intensity);
+        const dest = this.mainChannel.input;
+        
+        if(key==='kick') {
+            const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+            o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(50, t + 0.1);
+            g.gain.setValueAtTime(1.0, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+            o.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.3);
+        } else if(key==='snare') {
+            const o = this.ctx.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(200, t);
+            const g1 = this.ctx.createGain(); g1.gain.setValueAtTime(0.5, t); g1.gain.exponentialRampToValueAtTime(0.001, t+0.1);
+            o.connect(g1); g1.connect(dest); o.start(t); o.stop(t+0.15);
+            const n = this.ctx.createBufferSource(); n.buffer = this.noiseBuf;
+            const f = this.ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 2000;
+            const g2 = this.ctx.createGain(); g2.gain.setValueAtTime(0.8, t); g2.gain.exponentialRampToValueAtTime(0.001, t+0.2);
+            n.connect(f); f.connect(g2); g2.connect(dest); n.start(t);
+        } else if(key==='hihat') {
+            const n = this.ctx.createBufferSource(); n.buffer = this.noiseBuf;
+            const f = this.ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 8000;
+            const g = this.ctx.createGain(); g.gain.setValueAtTime(0.6, t); g.gain.exponentialRampToValueAtTime(0.001, t+0.05);
+            n.connect(f); f.connect(g); g.connect(dest); n.start(t);
+        } else if(key==='bass') {
+            const o = this.ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = freq / 2;
+            const f = this.ctx.createBiquadFilter(); f.type = 'lowpass';
+            f.frequency.setValueAtTime(600, t); f.frequency.linearRampToValueAtTime(50, t+0.3);
+            const g = this.ctx.createGain(); g.gain.setValueAtTime(0.8, t); g.gain.linearRampToValueAtTime(0, t+0.4);
+            o.connect(f); f.connect(g); g.connect(dest); o.start(t); o.stop(t+0.4);
+        } else if(key==='pluck') {
+            const o = this.ctx.createOscillator(); o.type = 'sine'; o.frequency.value = freq;
+            const g = this.ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.7, t+0.01); g.gain.exponentialRampToValueAtTime(0.001, t+0.4);
+            o.connect(g); g.connect(dest); o.start(t); o.stop(t+0.4);
+        } else if(key==='chime') {
+            const o = this.ctx.createOscillator(); const m = this.ctx.createOscillator(); const mg = this.ctx.createGain();
+            o.type = 'sine'; o.frequency.value = freq * 2; m.type = 'sine'; m.frequency.value = freq * 3.5; mg.gain.value = 500;
+            m.connect(mg); mg.connect(o.frequency);
+            const g = this.ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5, t+0.01); g.gain.exponentialRampToValueAtTime(0.001, t+1.5);
+            o.connect(g); g.connect(dest); o.start(t); m.start(t); o.stop(t+1.5); m.stop(t+1.5);
+        
+        // --- NEW & UPDATED ---
+        } else if(key==='pad') { 
+            // Dual Detuned Sines (Chorus Effect)
+            const o1 = this.ctx.createOscillator(); o1.type = 'sine'; o1.frequency.value = freq;
+            const o2 = this.ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = freq * 1.01; // Detune
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.4, t+0.3); g.gain.linearRampToValueAtTime(0, t+2.0);
+            o1.connect(g); o2.connect(g); g.connect(dest);
+            o1.start(t); o2.start(t); o1.stop(t+2.0); o2.stop(t+2.0);
+        } else if(key==='glitch') {
+            // FM Noise burst
+            const o = this.ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = freq;
+            const m = this.ctx.createOscillator(); m.type = 'sawtooth'; m.frequency.value = 50 + Math.random()*500;
+            const mg = this.ctx.createGain(); mg.gain.value = 1000;
+            m.connect(mg); mg.connect(o.frequency);
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t+0.1);
+            o.connect(g); g.connect(dest); o.start(t); m.start(t); o.stop(t+0.1); m.stop(t+0.1);
+        } else if(key==='zap') {
+            const o = this.ctx.createOscillator(); o.type='sawtooth'; 
+            o.frequency.setValueAtTime(freq*4, t); o.frequency.exponentialRampToValueAtTime(freq, t+0.15);
+            const f = this.ctx.createBiquadFilter(); f.type='lowpass'; f.frequency.setValueAtTime(3000,t); f.frequency.linearRampToValueAtTime(100, t+0.15);
+            const g = this.ctx.createGain(); g.gain.setValueAtTime(0.5, t); g.gain.linearRampToValueAtTime(0, t+0.2);
+            o.connect(f); f.connect(g); g.connect(dest); o.start(t); o.stop(t+0.2);
+        } else if(key==='wood') {
+            const o = this.ctx.createOscillator(); o.type='sine'; o.frequency.setValueAtTime(freq*2, t);
+            const g = this.ctx.createGain(); g.gain.setValueAtTime(0.8, t); g.gain.exponentialRampToValueAtTime(0.001, t+0.05);
+            o.connect(g); g.connect(dest); o.start(t); o.stop(t+0.1);
+        } else if(key==='sub') {
+            const o = this.ctx.createOscillator(); o.type='sine'; 
+            o.frequency.setValueAtTime(80, t); o.frequency.linearRampToValueAtTime(30, t+0.5);
+            const g = this.ctx.createGain(); g.gain.setValueAtTime(1.0, t); g.gain.linearRampToValueAtTime(0, t+0.6);
+            o.connect(g); g.connect(dest); o.start(t); o.stop(t+0.6);
+        } else if(key==='rev') {
+            const n = this.ctx.createBufferSource(); n.buffer = this.noiseBuf;
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.01, t); g.gain.exponentialRampToValueAtTime(0.5, t+0.5); g.gain.setValueAtTime(0, t+0.51);
+            const f = this.ctx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=2000;
+            n.connect(f); f.connect(g); g.connect(dest); n.start(t); n.stop(t+0.6);
+        } else if(key==='tom') {
+            const o=this.ctx.createOscillator(), g=this.ctx.createGain();
+            o.frequency.setValueAtTime(freq,t); o.frequency.exponentialRampToValueAtTime(freq*0.5,t+0.15);
+            g.gain.setValueAtTime(0.8,t); g.gain.exponentialRampToValueAtTime(0.01,t+0.3);
+            o.connect(g); g.connect(dest); o.start(t); o.stop(t+0.3);
+        } else {
+            const b=this.ctx.createBuffer(1,22050,this.ctx.sampleRate);
+            const d=b.getChannelData(0); for(let i=0;i<22050;i++) d[i]=Math.random()*2-1;
+            const n=this.ctx.createBufferSource(); n.buffer=b;
+            const f=this.ctx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=1200; f.Q.value=1;
+            const g=this.ctx.createGain(); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.8,t+0.01); g.gain.exponentialRampToValueAtTime(0.01,t+0.15);
+            n.connect(f); f.connect(g); g.connect(dest); n.start(t);
+        }
+    }
+    
+    get noiseBuf() {
+        if(!this._nb) {
+            this._nb = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
+            const d = this._nb.getChannelData(0);
+            for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+        }
+        return this._nb;
+    }
+}
+
+/* -------------------------------------------------------
+   GAME LOGIC (Walls + Nebulas + Vortex)
+   -------------------------------------------------------
+*/
+class GameEngine {
+    constructor() {
+        this.canvas = document.getElementById('gameCanvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.audio = new AudioEngine();
+        this.particles = [];
+        this.nebulas = []; 
+        this.walls = [];
+        this.selectedSound = 'kick';
+        this.spawnMode = true; 
+        
+        // Wall Drawing
+        this.isDrawingWall = false;
+        this.wallStart = {x:0, y:0};
+        this.currentMouse = {x:0, y:0};
+
+        this.vortex = { x:0, y:0, speed:1.0, dist:0, verb:0.3 };
+        this.gravity = 0.5; // Controls nebula fall speed
+        
+        // Loop States
+        this.loopNebula = false;
+        this.loopVortex = false;
+
+        this.initUI();
+        this.resize();
+        this.loop();
+    }
+
+    initUI() {
+        document.getElementById('overlay').onclick = async (e) => {
+            await this.audio.init(); e.currentTarget.classList.add('hidden');
+        };
+        const pal = document.getElementById('soundSelectionContainer');
+        for(let k in this.audio.sounds) {
+            const d = this.audio.sounds[k];
+            const b = document.createElement('div');
+            b.className = 'sound-btn';
+            if(k === this.selectedSound) b.classList.add('active');
+            b.innerHTML = `<span>${d.label}</span><div class="sound-dot" style="background:${d.color}"></div>`;
+            b.onclick = () => {
+                document.querySelectorAll('.sound-btn').forEach(x=>x.classList.remove('active'));
+                b.classList.add('active');
+                this.selectedSound = k;
+                this.audio.trigger(k, 0.8);
+            };
+            pal.appendChild(b);
+        }
+        const sw = document.getElementById('mode-switch');
+        sw.onclick = () => {
+            this.spawnMode = !this.spawnMode;
+            sw.classList.toggle('active');
+            sw.innerText = this.spawnMode ? "Mode: Spawn Particle" : "Mode: Place Nebula";
+        };
+        const bind = (id, obj, prop, cb) => {
+            document.getElementById(id).oninput = (e) => {
+                const v = parseFloat(e.target.value); 
+                if(obj) obj[prop] = v; else this.gravity = v;
+                document.getElementById(id.replace('slider-','val-')).innerText = (prop==='speed'||id.includes('grav'))?v.toFixed(1)+'x':v+'%';
+                if(cb) cb(v);
+            };
+        };
+        bind('slider-speed', this.vortex, 'speed');
+        bind('slider-grav', null, null);
+        bind('slider-dist', this.vortex, 'dist', v=>this.audio.mainChannel.setDistortion(v));
+        bind('slider-verb', this.vortex, 'verb', v=>this.audio.mainChannel.setReverb(v));
+        bind('slider-echo', null, null, v=>this.audio.mainChannel.setEcho(v));
+        bind('slider-filt', null, null, v=>this.audio.mainChannel.setFilter(v));
+        
+        document.getElementById('select-scale').onchange = (e) => this.audio.scale = e.target.value;
+        
+        const ln = document.getElementById('btn-loop-neb');
+        ln.onclick = () => { this.loopNebula = !this.loopNebula; ln.innerText = "Loop Falling: "+(this.loopNebula?"ON":"OFF"); ln.classList.toggle('active-neb'); };
+        const lv = document.getElementById('btn-loop-vor');
+        lv.onclick = () => { this.loopVortex = !this.loopVortex; lv.innerText = "Loop Orbit: "+(this.loopVortex?"ON":"OFF"); lv.classList.toggle('active-vor'); };
+
+        document.getElementById('btn-clear').onclick = () => { this.particles = []; this.nebulas = []; };
+        document.getElementById('btn-clear-walls').onclick = () => { this.walls = []; };
+
+        const wrap = document.getElementById('canvas-wrapper');
+        wrap.onmousedown = (e) => {
+            const r = this.canvas.getBoundingClientRect();
+            const x = e.clientX - r.left, y = e.clientY - r.top;
+            
+            if(e.button === 2) { 
+                // Right Click Logic
+                this.isDrawingWall = true;
+                this.wallStart = {x: x, y: y};
+                this.currentMouse = {x: x, y: y};
+                
+                // Also check for deletion (Nebulas/Walls)
+                const nIdx = this.nebulas.findIndex(n => Math.hypot(n.x-x, n.y-y) < n.r);
+                if(nIdx > -1) { this.nebulas.splice(nIdx, 1); this.isDrawingWall = false; return; }
+                
+                // Check wall deletion (simple distance check)
+                const wIdx = this.walls.findIndex(w => {
+                    const dist = Math.hypot(x - (w.x1+w.x2)/2, y - (w.y1+w.y2)/2);
+                    return dist < 20;
+                });
+                if(wIdx > -1) { this.walls.splice(wIdx, 1); this.isDrawingWall = false; return; }
+                
+                return;
+            }
+
+            if(this.spawnMode) {
+                this.spawnParticle(x, y);
+            } else {
+                const snd = this.audio.sounds[this.selectedSound];
+                this.nebulas.push({
+                    x: x, y: y, r: 40, key: this.selectedSound, color: snd.color, pulse: 0
+                });
+            }
+        };
+        
+        window.onmousemove = (e) => {
+            if(this.isDrawingWall) {
+                const r = this.canvas.getBoundingClientRect();
+                this.currentMouse = {x: e.clientX - r.left, y: e.clientY - r.top};
+            }
+        };
+
+        window.onmouseup = (e) => {
+            if(this.isDrawingWall && e.button === 2) {
+                this.isDrawingWall = false;
+                const r = this.canvas.getBoundingClientRect();
+                const endX = e.clientX - r.left, endY = e.clientY - r.top;
+                const dist = Math.hypot(endX - this.wallStart.x, endY - this.wallStart.y);
+                if(dist > 10) {
+                    this.walls.push({
+                        x1: this.wallStart.x, y1: this.wallStart.y,
+                        x2: endX, y2: endY,
+                        len: dist,
+                        nx: -(endY - this.wallStart.y) / dist, 
+                        ny: (endX - this.wallStart.x) / dist,
+                        flash: 0
+                    });
+                }
+            }
+        };
+        window.oncontextmenu = (e) => e.preventDefault();
+    }
+
+    resize() {
+        const w = document.getElementById('canvas-wrapper');
+        this.canvas.width = w.offsetWidth; this.canvas.height = w.offsetHeight;
+        this.vortex.x = this.canvas.width * 0.8;
+        this.vortex.y = this.canvas.height * 0.5;
+        this.vRadius = Math.min(this.canvas.width, this.canvas.height) * 0.45;
+    }
+
+    spawnParticle(x, y) {
+        const snd = this.audio.sounds[this.selectedSound];
+        this.particles.push({
+            sx: x, sy: y, x: x, y: y,
+            key: this.selectedSound, color: snd.color,
+            state: 0, vy: 0, vx: 0, r: 0, a: 0,
+            hist: [], lastSector: -1, pulse: 0,
+            cooldowns: {} 
+        });
+    }
+
+    loop() {
+        requestAnimationFrame(()=>this.loop());
+        this.ctx.fillStyle = 'rgba(5,5,8,0.2)';
+        this.ctx.fillRect(0,0,this.canvas.width, this.canvas.height);
+        this.drawVortex();
+        this.drawNebulas();
+        this.drawWalls();
+
+        const sectorSize = (Math.PI*2)/8;
+
+        for(let i=this.particles.length-1; i>=0; i--) {
+            const p = this.particles[i];
+            p.hist.push({x:p.x, y:p.y}); if(p.hist.length>15) p.hist.shift();
+
+            // NEBULA LOGIC
+            const speed = Math.sqrt(p.vy*p.vy + p.vx*p.vx);
+            for(let j=0; j<this.nebulas.length; j++) {
+                const n = this.nebulas[j];
+                const d = Math.hypot(p.x - n.x, p.y - n.y);
+                if(d < n.r) {
+                    if(!p.cooldowns[j]) { 
+                        this.audio.trigger(n.key, Math.min(1, speed/10 + 0.3)); 
+                        n.pulse = 10; p.pulse = 10; p.cooldowns[j] = true;
+                    }
+                } else { p.cooldowns[j] = false; }
+            }
+
+            if(p.state === 0) { // FALLING
+                p.vy += 0.4 * this.gravity; 
+                p.x += p.vx;
+                p.y += p.vy;
+                
+                // Wall Collision
+                for(let w of this.walls) {
+                    const v1x = p.x - w.x1, v1y = p.y - w.y1;
+                    const wx = w.x2 - w.x1, wy = w.y2 - w.y1;
+                    const dot = (v1x * wx + v1y * wy) / (w.len * w.len);
+                    if(dot >= 0 && dot <= 1) {
+                        const cx = w.x1 + dot * wx, cy = w.y1 + dot * wy;
+                        const distSq = (p.x - cx)**2 + (p.y - cy)**2;
+                        if(distSq < 25) {
+                            // Bounce! Restitution = 1.05 (Extra bouncy)
+                            const dotV = p.vx * w.nx + p.vy * w.ny;
+                            p.vx = (p.vx - 2 * dotV * w.nx) * 1.05;
+                            p.vy = (p.vy - 2 * dotV * w.ny) * 1.05;
+                            p.x += w.nx * 6; p.y += w.ny * 6;
+                            w.flash = 10;
+                        }
+                    }
+                }
+
+                const d = Math.hypot(p.x - this.vortex.x, p.y - this.vortex.y);
+                if(d < this.vRadius) {
+                    p.state = 1; p.r = d;
+                    p.a = Math.atan2(p.y - this.vortex.y, p.x - this.vortex.x);
+                    p.lastSector = Math.floor(p.a / sectorSize);
+                }
+                
+                if(p.y > this.canvas.height+50 || p.x < -50 || p.x > this.canvas.width+50) {
+                    if(this.loopNebula) this.respawn(p); else this.particles.splice(i,1);
+                }
+            } else { // SWIRLING
+                const spd = 0.02 * (1 + (1 - p.r/this.vRadius)*4) * this.vortex.speed;
+                p.a += spd; p.r -= spd * 10;
+                
+                const jit = (this.vortex.dist/200) * (Math.random()-0.5) * 10;
+                p.x = this.vortex.x + Math.cos(p.a)*p.r + jit;
+                p.y = this.vortex.y + Math.sin(p.a)*p.r + jit;
+
+                const curSec = Math.floor(p.a / sectorSize);
+                if(curSec > p.lastSector) {
+                    const int = 1.0 - (p.r/this.vRadius);
+                    this.audio.trigger(p.key, int);
+                    p.pulse = 20; p.lastSector = curSec;
+                }
+                if(p.r < 10) {
+                    if(this.loopVortex) this.respawn(p); else this.particles.splice(i,1);
+                }
+            }
+            this.drawP(p);
+        }
+        
+        if(this.isDrawingWall) {
+            this.ctx.beginPath(); this.ctx.moveTo(this.wallStart.x, this.wallStart.y);
+            this.ctx.lineTo(this.currentMouse.x, this.currentMouse.y);
+            this.ctx.strokeStyle = '#fff'; this.ctx.setLineDash([5, 5]);
+            this.ctx.stroke(); this.ctx.setLineDash([]);
+        }
+    }
+
+    respawn(p) {
+        p.x = p.sx; p.y = p.sy; p.state = 0; p.vy = 0; p.vx = 0; p.hist = []; p.lastSector = -1; p.cooldowns = {};
+    }
+
+    drawVortex() {
+        const cx = this.vortex.x, cy = this.vortex.y;
+        this.ctx.strokeStyle = '#00f7ff';
+        this.ctx.shadowBlur = 20; this.ctx.shadowColor = '#00f7ff';
+        this.ctx.lineWidth = 2;
+        this.ctx.beginPath(); this.ctx.arc(cx, cy, this.vRadius, 0, Math.PI*2); this.ctx.stroke();
+        this.ctx.fillStyle = '#000';
+        this.ctx.beginPath(); this.ctx.arc(cx, cy, 15, 0, Math.PI*2); this.ctx.fill();
+        this.ctx.shadowBlur = 0;
+        this.ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+        for(let i=0; i<8; i++) {
+            const a = i*(Math.PI*2)/8;
+            this.ctx.beginPath(); this.ctx.moveTo(cx, cy);
+            this.ctx.lineTo(cx+Math.cos(a)*this.vRadius, cy+Math.sin(a)*this.vRadius);
+            this.ctx.stroke();
+        }
+    }
+
+    drawNebulas() {
+        for(let n of this.nebulas) {
+            this.ctx.fillStyle = n.color;
+            this.ctx.globalAlpha = 0.2 + (n.pulse/20);
+            this.ctx.beginPath(); this.ctx.arc(n.x, n.y, n.r, 0, Math.PI*2); this.ctx.fill();
+            this.ctx.globalAlpha = 1;
+            this.ctx.strokeStyle = n.color; this.ctx.lineWidth = 2;
+            this.ctx.beginPath(); this.ctx.arc(n.x, n.y, n.r, 0, Math.PI*2); this.ctx.stroke();
+            if(n.pulse > 0) n.pulse--;
+        }
+    }
+    
+    drawWalls() {
+        this.ctx.lineWidth = 3; this.ctx.shadowBlur = 10; this.ctx.shadowColor = '#0ff';
+        for(let w of this.walls) {
+            this.ctx.strokeStyle = w.flash > 0 ? '#fff' : '#00ccff';
+            this.ctx.beginPath(); this.ctx.moveTo(w.x1, w.y1); this.ctx.lineTo(w.x2, w.y2);
+            this.ctx.stroke();
+            if(w.flash > 0) w.flash--;
+        }
+        this.ctx.shadowBlur = 0;
+    }
+
+    drawP(p) {
+        if(p.hist.length>1) {
+            this.ctx.strokeStyle = p.color; this.ctx.globalAlpha = 0.5; this.ctx.lineWidth = 2;
+            this.ctx.beginPath(); this.ctx.moveTo(p.hist[0].x, p.hist[0].y);
+            for(let h of p.hist) this.ctx.lineTo(h.x, h.y);
+            this.ctx.stroke();
+        }
+        if(p.pulse>0) {
+            this.ctx.fillStyle = p.color; this.ctx.globalAlpha = p.pulse/20;
+            this.ctx.beginPath(); this.ctx.arc(p.x, p.y, p.pulse, 0, Math.PI*2); this.ctx.fill();
+            p.pulse-=2;
+        }
+        this.ctx.globalAlpha = 1;
+        this.ctx.fillStyle = '#fff';
+        this.ctx.beginPath(); this.ctx.arc(p.x, p.y, 3, 0, Math.PI*2); this.ctx.fill();
+    }
+}
+window.onload = () => new GameEngine();
+window.onresize = () => window.game && window.game.resize();
+</script>
+</body>
+</html>
